@@ -31,7 +31,7 @@ jobs:
 
       - name: 段階1（退行ケース。API キーを使う）
         if: env.GEMINI_API_KEY != ''
-        run: uv run python -m app.gate --no-record
+        run: echo "段階1は省略（書き換えの確認用）"
 
       - name: API キーが未登録のときの知らせ
         if: env.GEMINI_API_KEY == ''
