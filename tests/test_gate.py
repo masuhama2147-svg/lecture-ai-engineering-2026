@@ -35,6 +35,38 @@ def test_citation_rule():
     assert not gate.check_answer("（第3回・PDF p.12）", searched, [], 2, pages)["expected_lecture"]
 
 
+def test_cited_pages_reads_lists_ranges_and_missing_pdf():
+    assert gate.cited_pages("（第2回・PDF p.51, p.52、第3回・PDF p.13）") == {(2, 51), (2, 52), (3, 13)}
+    assert gate.cited_pages("第3回・PDF p.39〜41 と 第１回・ＰＤＦ ｐ．３４") == {(3, 39), (3, 40), (3, 41), (1, 34)}
+    # "PDF" を落とした書き方も、ページの検証はする
+    assert gate.cited_pages("第3回・p.4, p.18, p.21") == {(3, 4), (3, 18), (3, 21)}
+    # ページではない数は数えない
+    assert gate.cited_pages("第2回・PDF p.52、3つの点と、p.51と2回の試行") == {(2, 52)}
+    assert gate.cited_pages("第2回・PDF p.52、12個の例") == {(2, 52)}
+
+
+def test_cited_pages_must_have_been_retrieved():
+    searched, pages = ["search_materials"], {(2, 51), (2, 52)}
+
+    def rule(answer):
+        return gate.check_answer(answer, searched, [], 2, pages)["cited_pages_retrieved"]
+
+    assert rule("固定します（第2回・PDF p.52）")
+    assert not rule("固定します（第2回・PDF p.99）")
+    assert not rule("（第2回・PDF p.52, p.99）")  # 1つでも検索していないページがあれば不合格
+    assert not rule("（第3回・PDF p.52）")  # ページ番号が同じでも、回が違えば別のページ
+    assert not rule("（第2回・PDF p.51〜53）")  # 範囲の途中も含めて確かめる
+    assert not rule("（第2回・p.99）")  # "PDF" を省いても見逃さない
+    assert rule("出典は書いていない回答")  # 出典の有無は "citation" ルールが見る
+
+
+def test_case_fails_when_citing_a_page_not_retrieved(monkeypatch):
+    monkeypatch.setattr("app.retrieval.search", lambda *args, **kwargs: [HIT])
+    r = gate.run_case(agent_module.agent, CASE, fake_model("元の重みは固定します（第2回・PDF p.60）"))
+    assert not r["passed"]
+    assert not r["checks"]["cited_pages_retrieved"] and r["checks"]["citation"]
+
+
 def test_case_passes_with_citation(monkeypatch):
     monkeypatch.setattr("app.retrieval.search", lambda *args, **kwargs: [HIT])
     r = gate.run_case(agent_module.agent, CASE, fake_model("元の重みは固定します（第2回・PDF p.52）"))
